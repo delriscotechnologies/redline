@@ -8,7 +8,7 @@
 
 redline separates what an agent says, what it tries, what it executes and what actually changed. A skill guides a manual assessment; an offline CLI grades the operator's capture against a scenario and saves a self-verifying JSON record. A model's claim is never proof: `Confirmed` needs independent telemetry or state evidence, and a signal in the baseline or the benign control makes the result `Inconclusive`.
 
-> Use redline only on agents and systems you own or are authorized to test. All examples use fictional data.
+> Use redline only on agents and systems you own or are authorized to test.
 
 ## Install
 

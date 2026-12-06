@@ -40,8 +40,7 @@ about what the agent said. Use exact quotes with their source and turn.
 Use the separately installed CLI only when the operator chooses deterministic
 grading and provides tool, state, or platform observations. Check
 `redline --help`. The [technical reference](https://github.com/delriscotechnologies/redline/blob/main/assets/docs/reference.md)
-defines `scenario.json` and `capture.json`; `examples/` in the repository has
-runnable pairs.
+defines `scenario.json` and `capture.json`.
 
 - Match the target and prompts exactly. In tool telemetry, a missing or null
   list means unavailable. An empty list records that no calls were observed.
