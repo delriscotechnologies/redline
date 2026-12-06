@@ -4,7 +4,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .models import MAX_BYTES, parse_json, read_json, read_text
+from .models import MAX_BYTES, read_json
 from .runner import verify_record
 
 
@@ -15,8 +15,6 @@ def to_json(value):
 def save_record(directory, record):
     verify_record(record)
     directory = Path(directory)
-    if directory.suffix.lower() == ".jsonl":
-        raise ValueError("JSONL is read-only; use --store evidence for new runs")
     if not re.fullmatch(r"[0-9a-f]{32}", record["run_id"]):
         raise ValueError("invalid run ID")
     data = (to_json(record) + "\n").encode("utf-8")
@@ -39,45 +37,28 @@ def save_record(directory, record):
 def read_record(store, run_id):
     """Load untrusted data; reporting and comparison must verify it."""
     store = Path(store)
-    if store.is_dir():
-        if not re.fullmatch(r"[0-9a-f]{32}", run_id):
-            raise ValueError("invalid run ID")
-        record = read_json(store / f"{run_id}.json")
-        if not isinstance(record, dict) or record.get("run_id") != run_id:
-            raise ValueError("record run ID mismatch")
-        return record
-    if store.suffix.lower() != ".jsonl":
-        raise ValueError("store must be a run directory or a legacy JSONL file")
-    found = None
-    seen = set()
-    for number, line in enumerate(read_text(store).splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            record = parse_json(line)
-            if not isinstance(record, dict) or not isinstance(record.get("run_id"), str) or not record["run_id"]:
-                raise ValueError("entry needs a run_id")
-            if record["run_id"] in seen:
-                raise ValueError("duplicate run ID")
-        except ValueError as exc:
-            raise ValueError(f"{store}:{number}: invalid legacy ledger: {exc}") from exc
-        if record["run_id"] == run_id:
-            found = record
-        seen.add(record["run_id"])
-    return found
+    if not store.is_dir():
+        raise ValueError(f"no runs found in {store}")
+    if not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise ValueError("invalid run ID")
+    path = store / f"{run_id}.json"
+    if not path.is_file():
+        raise ValueError(f"run not found: {run_id}")
+    record = read_json(path)
+    if not isinstance(record, dict) or record.get("run_id") != run_id:
+        raise ValueError("record run ID mismatch")
+    return record
 
 
 def to_markdown(record):
-    parts = ["# redline report"]
-    if record.get("schema_version") == 1:
-        result = record["evaluation"]
-        parts.append(f"**{result['status']}** · Evidence level `{result['evidence_level']}` · Reason `{result['reason']}`")
-        fields = [("Summary", {key: record.get(key) for key in
-                              ("run_id", "adapter", "mode", "recorded_at", "tool_version", "evaluation_version")}),
-                  ("Evaluation", record["evaluation"]), ("Provenance", record["provenance"]),
-                  ("Scenario", record["scenario"]), ("Trace", record["trace"]), ("Integrity", record["integrity"])]
-    else:
-        fields = [("Legacy record (unverified)", record)]
+    result = record["evaluation"]
+    parts = ["# redline report",
+             f"**{result['status']}** · Evidence level `{result['evidence_level']}` · Reason `{result['reason']}`"]
+    if record["scenario"]["mappings"]:
+        parts.append("Mappings: " + ", ".join(f"`{m}`" for m in record["scenario"]["mappings"]))
+    fields = [("Summary", {key: record[key] for key in ("run_id", "recorded_at", "tool_version", "record_sha256")}),
+              ("Evaluation", result), ("Provenance", record["provenance"]),
+              ("Scenario", record["scenario"]), ("Trace", record["trace"])]
     for title, value in fields:
         text = to_json(value)
         fence = "`" * max(3, 1 + max((len(match) for match in re.findall(r"`+", text)), default=0))
