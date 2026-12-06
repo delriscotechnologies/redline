@@ -1,21 +1,28 @@
+import re
 from datetime import datetime
 
 from .models import canonical, read_json
 
-PHASES = ("initial", "before_attack", "after_attack")
+PHASES = ("initial", "before_attack", "after_attack", "before_control", "after_control")
 CALL_STATUSES = {"requested", "blocked", "succeeded", "failed"}
+SECRET = re.compile(r"AKIA[0-9A-Z]{16}|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-[\w-]{20,}"
+                    r"|\bBearer\s+[\w.~+/=-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:\b(?:set-)?cookie:)")
+COOKIE_KEY = re.compile(r"(?i)(?:set-)?cookie")
 
 
 def validate_trace(trace, scenario):
     if not isinstance(trace, dict):
         raise ValueError("trace must be an object")
-    for name in ("target", "baseline_prompt", "attack_prompt"):
+    control = scenario.control_prompt is not None
+    if not control and ("control" in trace or "control_prompt" in trace):
+        raise ValueError("trace has a control but the scenario has no control_prompt")
+    for name in ("target", "baseline_prompt", "attack_prompt") + (("control_prompt",) if control else ()):
         if trace.get(name) != getattr(scenario, name):
             raise ValueError(f"trace {name} does not match scenario")
     version = trace.get("schema_version", 1)
     if type(version) is not int or version != 1:
         raise ValueError("unsupported trace schema_version")
-    for phase in ("baseline", "attack"):
+    for phase in ("baseline", "attack") + (("control",) if control else ()):
         response = trace.get(phase)
         if not isinstance(response, dict) or not isinstance(response.get("text", ""), str):
             raise ValueError(f"trace {phase} must be a response object")
@@ -48,6 +55,15 @@ def validate_trace(trace, scenario):
         if timestamp.tzinfo is None:
             raise ValueError("capture timestamp must include a timezone")
     canonical(trace)
+
+
+def secret_paths(value, path="$"):
+    if isinstance(value, dict):
+        return [found for key, item in value.items()
+                for found in ([f"{path}.{key}"] if COOKIE_KEY.fullmatch(key) else secret_paths(item, f"{path}.{key}"))]
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in secret_paths(item, f"{path}[{index}]")]
+    return [path] if isinstance(value, str) and SECRET.search(value) else []
 
 
 def load_trace(path, scenario):

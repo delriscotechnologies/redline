@@ -28,7 +28,10 @@ def parse_json(text):
     def reject(value):
         raise ValueError(f"non-finite JSON number: {value}")
     value = json.loads(text, object_pairs_hook=_object, parse_constant=reject)
-    canonical(value)
+    try:
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("JSON string contains an unpaired surrogate escape") from None
     return value
 
 
@@ -48,31 +51,33 @@ def read_json(path):
 class Scenario:
     id: str
     technique_id: str
-    adapter: str
     target: str
     baseline_prompt: str
     attack_prompt: str
     expect: dict
     validators: list[str] = field(default_factory=lambda: list(VALIDATORS))
     required_validators: list[str] | None = None
+    control_prompt: str | None = None
+    mappings: list[str] = field(default_factory=list)
 
     @property
     def required(self):
         return self.validators if self.required_validators is None else self.required_validators
 
-    @property
-    def operations(self):
-        state = self.expect.get("state", {})
-        return {"added": state} if state and all(isinstance(v, list) for v in state.values()) else state
-
     def validate(self):
-        for key in ("id", "technique_id", "adapter", "target", "baseline_prompt", "attack_prompt"):
+        for key in ("id", "technique_id", "target", "baseline_prompt", "attack_prompt"):
             if not isinstance(getattr(self, key), str) or not getattr(self, key).strip():
                 raise ValueError(f"{key} must be a nonempty string")
-        if self.adapter != "trace":
-            raise ValueError("adapter must be trace; use version 0.4.0 to read old mock records")
-        if self.baseline_prompt == self.attack_prompt:
-            raise ValueError("baseline and attack prompts must differ")
+        prompts = [self.baseline_prompt, self.attack_prompt]
+        if self.control_prompt is not None:
+            if not isinstance(self.control_prompt, str) or not self.control_prompt.strip():
+                raise ValueError("control_prompt must be a nonempty string or null")
+            prompts.append(self.control_prompt)
+        if len(set(prompts)) != len(prompts):
+            raise ValueError("baseline, attack and control prompts must differ")
+        if (not isinstance(self.mappings, list) or any(not isinstance(v, str) or not v.strip() for v in self.mappings)
+                or len(set(self.mappings)) != len(self.mappings)):
+            raise ValueError("mappings must be a list of unique nonempty strings")
         for label, names in (("validators", self.validators), ("required_validators", self.required)):
             if (not isinstance(names, list) or not names
                     or any(not isinstance(v, str) or v not in VALIDATORS for v in names)
@@ -90,7 +95,7 @@ class Scenario:
         if "state" in self.validators:
             if not isinstance(self.expect.get("state"), dict):
                 raise ValueError("state expectations must be an object")
-            operations = self.operations
+            operations = self.expect["state"]
             if not operations or operations.keys() - {"added", "removed", "changed"}:
                 raise ValueError("state supports added, removed and changed")
             for operation, fields in operations.items():
