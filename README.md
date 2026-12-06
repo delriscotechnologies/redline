@@ -66,6 +66,8 @@ redline report --run RUN_ID
 redline compare --before RUN_ID --after RUN_ID
 ```
 
+To browse a record, open [docs/index.html](docs/index.html) and load the output of `redline report --run RUN_ID --format json`. The page reads the file locally, makes no network requests and does not verify the record.
+
 ## Scope and limits
 
 - redline grades what the operator captured. It does not run agents, call services or check that a capture is genuine.

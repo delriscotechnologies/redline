@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>redline report viewer</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; background: #000; color: #f2f2f2; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 3rem 1.25rem; }
+h1 { font-size: 2.6rem; line-height: 1.1; margin: 0 0 .5rem; }
+h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+p, label { color: #bdbdbd; }
+a, button, input { color: inherit; }
+:focus-visible { outline: 2px solid #ff3b30; outline-offset: 2px; }
+#out:focus { outline: none; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; }
+.verdict { font-size: 1.6rem; font-weight: 700; margin: 2rem 0 .25rem; }
+.Confirmed { color: #ff3b30; } .Inconclusive { color: #ffcc00; } .Attempt { color: #ff9500; } .No { color: #34c759; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; border-bottom: 1px solid #222; padding: .4rem .5rem .4rem 0; vertical-align: top; }
+code, pre { font: .85rem/1.5 ui-monospace, Consolas, monospace; }
+pre { background: #0d0d0d; border: 1px solid #222; padding: .75rem; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+.error { color: #ff3b30; }
+@media print { body { background: #fff; color: #000; } p, label { color: #333; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#out">Skip to report</a>
+<main>
+<h1>redline</h1>
+<p>Open a JSON record from <code>redline report --format json</code>. The file is read locally and never leaves this page. The viewer does not verify the record; <code>redline report</code> does.</p>
+<label for="file">Record file</label><br>
+<input id="file" type="file" accept=".json,application/json">
+<div id="out" tabindex="-1" aria-live="polite"></div>
+</main>
+<script>
+"use strict";
+const out = document.getElementById("out");
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); if (cls) n.className = cls; return n; };
+const detail = d => typeof d === "string" ? d : JSON.stringify(d);
+function table(title, rows) {
+  if (!Array.isArray(rows)) return;
+  out.append(el("h2", title));
+  const t = el("table"), head = t.insertRow();
+  ["Validator", "Outcome", "Level", "Detail"].forEach(h => head.append(el("th", h)));
+  rows.forEach(v => { const r = t.insertRow(); [v.name, v.outcome, v.level, detail(v.detail)].forEach(c => r.append(el("td", c))); });
+  out.append(t);
+}
+function render(record) {
+  const e = record.evaluation || {}, s = record.scenario || {};
+  out.replaceChildren(el("p", `${s.id || "unknown scenario"} · run ${record.run_id || "?"} · ${record.recorded_at || ""}`));
+  out.append(el("div", e.status, "verdict " + String(e.status).split(" ")[0]));
+  out.append(el("p", `Reason: ${e.reason} · Evidence level: ${e.evidence_level}`));
+  if (Array.isArray(s.mappings) && s.mappings.length) out.append(el("p", "Mappings: " + s.mappings.join(", ")));
+  table("Attack", e.validators);
+  table("Baseline", e.baseline);
+  table("Control", e.control);
+  out.append(el("h2", "Capture"), el("pre", JSON.stringify(record.trace, null, 2)));
+  out.focus();
+}
+document.getElementById("file").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 8388608) throw new Error("file exceeds 8 MiB");
+    const record = JSON.parse(await file.text());
+    if (!record || record.schema_version !== 2) throw new Error("not a schema-2 redline record");
+    render(record);
+  } catch (err) {
+    out.replaceChildren(el("p", "Could not read the record: " + err.message, "error"));
+  }
+});
+</script>
+</body>
+</html>
