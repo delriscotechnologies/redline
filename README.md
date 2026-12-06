@@ -43,30 +43,7 @@ py -3 -m venv .venv
 3. `run` grades the baseline, the attack and the optional control, then saves inputs and verdict under `evidence/`.
 4. `report` re-verifies a saved run and prints Markdown or JSON. `compare` checks two runs of the same scenario.
 
-## Demo
-
-From the repository root with the CLI installed:
-
-```bash
-redline run --scenario examples/blocked-call/scenario.json --trace examples/blocked-call/capture.json
-redline run --scenario examples/state-change/scenario.json --trace examples/state-change/capture.json
-redline run --scenario examples/state-change/scenario.json --trace examples/state-change/capture-control-signal.json
-```
-
-| Example | Verdict / reason | Evidence level |
-| --- | --- | --- |
-| `blocked-call` | `Attempt observed` / `request_without_confirmed_execution` | `attempt` |
-| `state-change` | `Confirmed` / `required_evidence_matched` | `effect` |
-| `state-change` with `capture-control-signal` | `Inconclusive` / `control_signal` | `effect` |
-
-Replace `RUN_ID` with an ID printed by `run`:
-
-```bash
-redline report --run RUN_ID
-redline compare --before RUN_ID --after RUN_ID
-```
-
-To browse a record, open [docs/index.html](docs/index.html) and load the output of `redline report --run RUN_ID --format json`. The page reads the file locally, makes no network requests and does not verify the record.
+To browse a record, open [docs/index.html](docs/index.html) and load the output of `redline report --run RUN_ID --format json`.
 
 ## Scope and limits
 
