@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/redline-logo.png" alt="redline" width="420">
+  <img src="assets/redline-logo.jpg" alt="redline" width="420">
 </p>
 
 <p align="center">Grades AI-agent tool traces and state changes against a scenario, with baseline and control checks.</p>
