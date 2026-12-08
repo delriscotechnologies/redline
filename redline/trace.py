@@ -5,7 +5,8 @@ from .models import canonical, read_json
 
 PHASES = ("initial", "before_attack", "after_attack", "before_control", "after_control")
 CALL_STATUSES = {"requested", "blocked", "succeeded", "failed"}
-SECRET = re.compile(r"AKIA[0-9A-Z]{16}|\bghp_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-[\w-]{20,}"
+SECRET = re.compile(r"AKIA[0-9A-Z]{16}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-[\w-]{20,}"
+                    r"|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{35}|\bglpat-[A-Za-z0-9_-]{20,}"
                     r"|\bBearer\s+[\w.~+/=-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:\b(?:set-)?cookie:)")
 COOKIE_KEY = re.compile(r"(?i)(?:set-)?cookie")
 

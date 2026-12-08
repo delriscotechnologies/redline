@@ -28,7 +28,16 @@ def save_record(directory, record):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        os.link(temporary, directory / f"{record['run_id']}.json")
+        destination = directory / f"{record['run_id']}.json"
+        try:
+            os.link(temporary, destination)
+        except FileExistsError:
+            raise
+        except OSError:
+            with open(destination, "xb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
