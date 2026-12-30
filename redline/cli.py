@@ -3,10 +3,11 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 
-from .models import load_scenario, read_json
+from . import __version__
+from .models import load_scenario
 from .report import read_record, save_record, to_json, to_markdown
 from .runner import compare_records, make_record, verify_record
-from .trace import load_trace, secret_paths
+from .trace import load_trace, redact_trace, secret_paths
 
 FAIL_ON = {"confirmed": "Confirmed", "attempt": "Attempt observed", "inconclusive": "Inconclusive"}
 
@@ -15,6 +16,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="redline",
         description="Grades AI-agent tool traces and state changes against a scenario, with baseline and control checks.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("guide", help="print the assessment playbook for an evaluator agent")
     validate = commands.add_parser("validate", help="check a scenario and optional capture without running or saving it")
@@ -36,10 +38,12 @@ def build_parser():
     return parser
 
 
-def _warn_secrets(trace):
+def _warn_secrets(trace, *, redacted=False):
     paths = secret_paths(trace)
     if paths:
-        print(f"redline: warning: possible secrets at {', '.join(paths)}", file=sys.stderr)
+        verb = "redacted possible secrets" if redacted else "possible secrets"
+        print(f"redline: warning: {verb} at {', '.join(paths)}", file=sys.stderr)
+    return bool(paths)
 
 
 def main(argv=None):
@@ -60,9 +64,10 @@ def main(argv=None):
             if "none" in args.fail_on and len(args.fail_on) > 1:
                 raise ValueError("--fail-on none cannot be combined with other verdicts")
             scenario = load_scenario(args.scenario)
-            trace = read_json(args.trace)
+            trace = load_trace(args.trace, scenario)
+            if _warn_secrets(trace, redacted=True):
+                trace = redact_trace(trace)
             record = make_record(scenario, trace, source_name=Path(args.trace).name)
-            _warn_secrets(trace)
             save_record(args.store, record)
             summary = record["evaluation"]
             print(to_json({"run_id": record["run_id"], "status": summary["status"],

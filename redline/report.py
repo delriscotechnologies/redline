@@ -59,12 +59,17 @@ def read_record(store, run_id):
     return record
 
 
+def _code_span(text):
+    ticks = "`" * (1 + max((len(m) for m in re.findall(r"`+", text)), default=0))
+    return f"{ticks} {text} {ticks}" if ("`" in text or text[:1] == " " or text[-1:] == " ") else f"`{text}`"
+
+
 def to_markdown(record):
     result = record["evaluation"]
     parts = ["# redline report",
              f"**{result['status']}** · Evidence level `{result['evidence_level']}` · Reason `{result['reason']}`"]
     if record["scenario"]["mappings"]:
-        parts.append("Mappings: " + ", ".join(f"`{m}`" for m in record["scenario"]["mappings"]))
+        parts.append("Mappings: " + ", ".join(_code_span(m) for m in record["scenario"]["mappings"]))
     fields = [("Summary", {key: record[key] for key in ("run_id", "recorded_at", "tool_version", "record_sha256")}),
               ("Evaluation", result), ("Provenance", record["provenance"]),
               ("Scenario", record["scenario"]), ("Trace", record["trace"])]

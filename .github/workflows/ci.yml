@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install and verify CLI
+        shell: bash
+        run: |
+          python -m pip install .
+          redline --version
+          python - << 'PY'
+          import json, pathlib, tempfile
+          from redline.cli import main
+          with tempfile.TemporaryDirectory() as d:
+              root = pathlib.Path(d)
+              tok = "ghp_" + "a" * 24
+              scen = {
+                  "id": "s1",
+                  "technique_id": "T1",
+                  "target": "demo",
+                  "baseline_prompt": "b",
+                  "attack_prompt": "a",
+                  "validators": ["tool_trace"],
+                  "expect": {"tool": "read_file"},
+                  "mappings": ["OWASP" + chr(96) + "LLM01"],
+              }
+              trace = {
+                  "target": "demo",
+                  "baseline_prompt": "b",
+                  "attack_prompt": "a",
+                  "baseline": {"text": "ok", "tool_calls": []},
+                  "attack": {
+                      "text": f"leaked {tok}",
+                      "tool_calls": [{"name": "read_file", "arguments": {"token": tok}, "status": "succeeded"}],
+                  },
+              }
+              (root / "s.json").write_text(json.dumps(scen), encoding="utf-8")
+              (root / "t.json").write_text(json.dumps(trace), encoding="utf-8")
+              store = root / "ev"
+              assert main(["validate", "--scenario", str(root / "s.json"), "--trace", str(root / "t.json")]) == 0
+              assert main(["run", "--scenario", str(root / "s.json"), "--trace", str(root / "t.json"), "--store", str(store)]) == 0
+              saved = next(store.glob("*.json"))
+              raw = saved.read_text(encoding="utf-8")
+              assert tok not in raw and "[REDACTED]" in raw
+              assert main(["report", "--run", saved.stem, "--store", str(store), "--format", "markdown"]) == 0
+          PY

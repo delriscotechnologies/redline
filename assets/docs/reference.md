@@ -85,7 +85,7 @@ redline report --run RUN_ID --format json > report.json
 
 ## Secrets
 
-`validate` and `run` print `redline: warning: possible secrets at <paths>` to stderr when a capture string looks like a cloud access key, a VCS token, an `sk-` API key, a bearer token, a private-key block or a cookie header, or when an object key is `Cookie`/`Set-Cookie`. Only JSON paths are printed. The warning does not change the exit code, and nothing is redacted. Remove secrets from the capture before saving a run you plan to share.
+`validate` prints `redline: warning: possible secrets at <paths>` to stderr when a capture string looks like a cloud access key (`AKIA`/`ASIA`), a VCS token, an `sk-` API key, a bearer token, a private-key block or a cookie header, or when an object key is `Cookie`/`Set-Cookie`. Only JSON paths are printed. On `run`, detected secrets in captured evidence are automatically replaced with `[REDACTED]` before evaluation and hashing so saved records stay self-verifying without persisting raw credentials. Remove any sensitive content that regex patterns may not recognize before sharing a run.
 
 ## Comparison
 
@@ -93,7 +93,7 @@ redline report --run RUN_ID --format json > report.json
 
 ## CLI
 
-Use `redline --help` or `redline COMMAND --help`. `python -m redline` also works. `--store` is a subcommand option.
+Use `redline --help`, `redline --version` or `redline COMMAND --help`. `python -m redline` also works. `--store` is a subcommand option.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -103,4 +103,4 @@ Use `redline --help` or `redline COMMAND --help`. `python -m redline` also works
 
 `--fail-on` accepts `confirmed`, `attempt` and `inconclusive`, or `none` alone. Output is UTF-8 on every platform.
 
-There is no committed test suite or CI workflow. Upgrade from a clean clone so setuptools cannot reuse deleted modules from an old `build/` directory.
+Upgrade from a clean clone so setuptools cannot reuse deleted modules from an old `build/` directory.

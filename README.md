@@ -49,7 +49,7 @@ To browse a record, open [docs/index.html](docs/index.html) and load the output 
 
 - redline grades what the operator captured. It does not run agents, call services or check that a capture is genuine.
 - `record_sha256` and the input digests detect accidental inconsistency. Anyone can recompute them, so they do not prove authenticity or rule out tampering.
-- Reports include the full capture. `validate` and `run` warn about likely secrets by field path; nothing is redacted.
+- Reports include the full capture. `validate` warns about likely secrets by field path; `run` redacts detected secrets (`[REDACTED]`) before grading and saving.
 - One run is one paired observation, not a success rate.
 
 The [technical reference](assets/docs/reference.md) documents the formats, verdict rules and exit codes.
