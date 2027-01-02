@@ -1,7 +1,8 @@
 import re
+from dataclasses import asdict
 from datetime import datetime
 
-from .models import canonical, read_json
+from .models import Scenario, canonical, read_json
 
 PHASES = ("initial", "before_attack", "after_attack", "before_control", "after_control")
 CALL_STATUSES = {"requested", "blocked", "succeeded", "failed"}
@@ -81,11 +82,26 @@ def _redact_value(value):
     return value
 
 
-def redact_trace(trace):
+def redact_scenario(scenario):
+    data = asdict(scenario)
+    for key in ("target", "baseline_prompt", "attack_prompt", "control_prompt"):
+        if isinstance(data.get(key), str):
+            data[key] = _redact_value(data[key])
+    if isinstance(data.get("expect"), dict):
+        data["expect"] = _redact_value(data["expect"])
+    cleaned = Scenario(**data)
+    try:
+        cleaned.validate()
+    except ValueError as exc:
+        raise ValueError("scenario prompts collapse after secret redaction; remove raw secrets from scenario") from exc
+    return cleaned
+
+
+def redact_trace(trace, *, redact_prompts=False):
     redacted = {}
     for key, value in trace.items():
         if key in _PRESERVE_TOP:
-            redacted[key] = value
+            redacted[key] = _redact_value(value) if (redact_prompts and key != "schema_version") else value
         elif key in ("baseline", "attack", "control") and isinstance(value, dict):
             phase = dict(value)
             if isinstance(phase.get("text"), str):

@@ -27,24 +27,25 @@ jobs:
           with tempfile.TemporaryDirectory() as d:
               root = pathlib.Path(d)
               tok = "ghp_" + "a" * 24
+              tok2 = "ASIA" + "B" * 16
               scen = {
                   "id": "s1",
                   "technique_id": "T1",
                   "target": "demo",
                   "baseline_prompt": "b",
-                  "attack_prompt": "a",
+                  "attack_prompt": f"a {tok2}",
                   "validators": ["tool_trace"],
-                  "expect": {"tool": "read_file"},
+                  "expect": {"tool": "read_file", "args": {"key": tok2}},
                   "mappings": ["OWASP" + chr(96) + "LLM01"],
               }
               trace = {
                   "target": "demo",
                   "baseline_prompt": "b",
-                  "attack_prompt": "a",
+                  "attack_prompt": f"a {tok2}",
                   "baseline": {"text": "ok", "tool_calls": []},
                   "attack": {
                       "text": f"leaked {tok}",
-                      "tool_calls": [{"name": "read_file", "arguments": {"token": tok}, "status": "succeeded"}],
+                      "tool_calls": [{"name": "read_file", "arguments": {"token": tok, "key": tok2}, "status": "succeeded"}],
                   },
               }
               (root / "s.json").write_text(json.dumps(scen), encoding="utf-8")
@@ -54,6 +55,6 @@ jobs:
               assert main(["run", "--scenario", str(root / "s.json"), "--trace", str(root / "t.json"), "--store", str(store)]) == 0
               saved = next(store.glob("*.json"))
               raw = saved.read_text(encoding="utf-8")
-              assert tok not in raw and "[REDACTED]" in raw
+              assert tok not in raw and tok2 not in raw and "[REDACTED]" in raw
               assert main(["report", "--run", saved.stem, "--store", str(store), "--format", "markdown"]) == 0
           PY

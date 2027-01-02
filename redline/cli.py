@@ -1,5 +1,6 @@
 import argparse
 import sys
+from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from . import __version__
 from .models import load_scenario
 from .report import read_record, save_record, to_json, to_markdown
 from .runner import compare_records, make_record, verify_record
-from .trace import load_trace, redact_trace, secret_paths
+from .trace import load_trace, redact_scenario, redact_trace, secret_paths
 
 FAIL_ON = {"confirmed": "Confirmed", "attempt": "Attempt observed", "inconclusive": "Inconclusive"}
 
@@ -38,8 +39,8 @@ def build_parser():
     return parser
 
 
-def _warn_secrets(trace, *, redacted=False):
-    paths = secret_paths(trace)
+def _warn_secrets(obj, *, redacted=False, prefix="$"):
+    paths = secret_paths(obj, prefix)
     if paths:
         verb = "redacted possible secrets" if redacted else "possible secrets"
         print(f"redline: warning: {verb} at {', '.join(paths)}", file=sys.stderr)
@@ -57,6 +58,7 @@ def main(argv=None):
             print(files("redline").joinpath("SKILL.md").read_text(encoding="utf-8"), end="")
         elif args.command == "validate":
             scenario = load_scenario(args.scenario)
+            _warn_secrets(asdict(scenario), prefix="$scenario")
             if args.trace:
                 _warn_secrets(load_trace(args.trace, scenario))
             print(to_json({"valid": True, "scenario_id": scenario.id, "capture_checked": bool(args.trace)}))
@@ -65,8 +67,12 @@ def main(argv=None):
                 raise ValueError("--fail-on none cannot be combined with other verdicts")
             scenario = load_scenario(args.scenario)
             trace = load_trace(args.trace, scenario)
-            if _warn_secrets(trace, redacted=True):
-                trace = redact_trace(trace)
+            scen_has_secrets = _warn_secrets(asdict(scenario), redacted=True, prefix="$scenario")
+            trace_has_secrets = _warn_secrets(trace, redacted=True)
+            if scen_has_secrets:
+                scenario = redact_scenario(scenario)
+            if scen_has_secrets or trace_has_secrets:
+                trace = redact_trace(trace, redact_prompts=scen_has_secrets)
             record = make_record(scenario, trace, source_name=Path(args.trace).name)
             save_record(args.store, record)
             summary = record["evaluation"]

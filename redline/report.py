@@ -4,7 +4,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .models import MAX_BYTES, read_json
+from .models import MAX_BYTES, is_reparse, read_json
 from .runner import verify_record
 
 
@@ -20,7 +20,12 @@ def save_record(directory, record):
     data = (to_json(record) + "\n").encode("utf-8")
     if len(data) > MAX_BYTES:
         raise ValueError("record exceeds the readable size limit")
+    if is_reparse(directory):
+        raise ValueError("store directory cannot be a symlink or junction")
     directory.mkdir(parents=True, exist_ok=True)
+    destination = directory / f"{record['run_id']}.json"
+    if is_reparse(destination):
+        raise ValueError("destination record cannot be a symlink or junction")
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(dir=directory, prefix=".", suffix=".tmp", delete=False) as stream:
@@ -28,7 +33,6 @@ def save_record(directory, record):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        destination = directory / f"{record['run_id']}.json"
         try:
             os.link(temporary, destination)
         except FileExistsError:
@@ -46,12 +50,12 @@ def save_record(directory, record):
 def read_record(store, run_id):
     """Load untrusted data; reporting and comparison must verify it."""
     store = Path(store)
-    if not store.is_dir():
+    if is_reparse(store) or not store.is_dir():
         raise ValueError(f"no runs found in {store}")
     if not re.fullmatch(r"[0-9a-f]{32}", run_id):
         raise ValueError("invalid run ID")
     path = store / f"{run_id}.json"
-    if not path.is_file():
+    if is_reparse(path) or not path.is_file():
         raise ValueError(f"run not found: {run_id}")
     record = read_json(path)
     if not isinstance(record, dict) or record.get("run_id") != run_id:

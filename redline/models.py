@@ -1,10 +1,20 @@
 import hashlib
 import json
+import os
+import stat
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 VALIDATORS = ("tool_trace", "state", "platform")
 MAX_BYTES = 8 * 1024 * 1024
+
+
+def is_reparse(path):
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
 
 
 def canonical(value):
@@ -36,7 +46,19 @@ def parse_json(text):
 
 
 def read_text(path):
-    with Path(path).open("rb") as stream:
+    target = Path(path)
+    if is_reparse(target):
+        raise ValueError(f"{path}: symbolic links and junctions are not allowed")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400):
+            raise ValueError(f"{path}: input must be a regular file")
+    except BaseException:
+        os.close(fd)
+        raise
+    with os.fdopen(fd, "rb") as stream:
         raw = stream.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError(f"{path}: input exceeds {MAX_BYTES} bytes")
